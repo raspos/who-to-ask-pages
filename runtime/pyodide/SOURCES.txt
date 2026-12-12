@@ -1,0 +1,15 @@
+This site includes unmodified files from the following public releases.
+
+Pyodide 0.27.7 · Mozilla Public License 2.0
+Source and build recipes: https://github.com/pyodide/pyodide/tree/0.27.7
+Binary distribution: https://www.npmjs.com/package/pyodide/v/0.27.7
+SQLite module: https://cdn.jsdelivr.net/pyodide/v0.27.7/full/
+The accompanying pyodide-lock.json identifies the SQLite module and checksum.
+
+CPython 3.12.7 · Python Software Foundation License and included notices
+Source: https://github.com/python/cpython/tree/v3.12.7
+
+Emscripten 3.1.58 · MIT and University of Illinois/NCSA Open Source licenses
+Source and third-party components: https://github.com/emscripten-core/emscripten/tree/3.1.58
+
+SQLite uses a public-domain dedication: https://www.sqlite.org/copyright.html
