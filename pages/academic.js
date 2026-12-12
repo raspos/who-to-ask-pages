@@ -4,7 +4,17 @@
     "semiconductor exports domestic demand Korea", "household debt housing Korea",
     "artificial intelligence", "labor market employment", "Korea college scholastic ability test",
     "interest rates small business Korea", "population aging potential growth Korea",
-    "quantum computing cryptography", "baseball decision making analytics"
+    "quantum computing cryptography", "baseball decision making analytics",
+    "AI generated text detection student writing assessment",
+    "rural physician workforce recruitment retention medical education",
+    "youth social withdrawal hikikomori risk factors",
+    "university tuition fees higher education quality teaching spending",
+    "university tuition fees quality of instruction spending student outcomes",
+    "redistricting", "heat exposure", "urban heat island", "public library",
+    "ocean acidification", "emergency department", "young carers", "power grid",
+    "platform workers", "school consolidation", "potential growth", "sabermetrics",
+    "post quantum cryptography financial services banking", "reading literacy inequality",
+    "overcrowding wait times", "renewable energy storage", "population aging"
   ];
   const cache = new Map();
   const ttl = 15 * 60 * 1000;
@@ -43,7 +53,7 @@
       clearTimeout(timer);
     }
   }
-  self.fetchPublicAcademic = async ({academicQuery,domestic,since}) => {
+  self.fetchPublicAcademic = async ({academicQuery,domestic = true,since}) => {
     const topic = publicQuery(academicQuery);
     if (!topic) return {};
     const year = Number.isInteger(since) && since >= 1900 && since <= new Date().getFullYear() ? since : null;
@@ -61,6 +71,7 @@
     const cross = new URL("https://api.crossref.org/works");
     cross.search = new URLSearchParams({"query.bibliographic":topic, rows:"16",
       select:"title,DOI,author,container-title,published,publisher,type"});
+    if (domestic) cross.searchParams.set("query.affiliation", "Republic of Korea");
     if (year) cross.searchParams.set("filter","from-pub-date:" + year + "-01-01");
     const [OpenAlex, Crossref] = await Promise.all([readJson(alex),readJson(cross)]);
     const data = {OpenAlex,Crossref};

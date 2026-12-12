@@ -2,11 +2,13 @@ import {icon} from './icons.js';
 import {apiURL, downloadApi, pagesMode, requestApi} from './transport.js';
 
 const nodeTypes={
+  Bill:['의안','#407073','square'],Law:['법률','#5d6473','square'],Legislator:['의원','#776eab','circle'],
+  Staff:['보좌진','#8563a7','circle'],Official:['공무원','#537d98','circle'],Committee:['위원회','#76878d','hex'],
   Expert:['전문가','#4378bc','circle'],Organization:['기관','#747a80','square'],Research:['연구','#40816b','diamond'],
   Article:['기사','#73838e','square'],Statement:['발언','#7f8087','diamond'],Topic:['주제','#b06e32','hex'],
   Journalist:['기자','#8563a7','circle'],Interview:['인터뷰','#9472a8','diamond'],Policy:['정책','#8f8664','hex'],Event:['행사','#8b7e73','square']
 };
-const relations={AFFILIATED_WITH:'현재 소속',FORMERLY_AFFILIATED_WITH:'과거 소속',AUTHORED:'저술',CO_AUTHORED:'공동 저술',
+const relations={SPONSORED:'법안 발의',STAFF_FOR:'의원실 근무 기록',SUBMITTED:'제출',REVIEWS:'심사',SERVES_ON:'위원회 활동',ANNOUNCED:'정책 발표',SPOKE_AT:'공개 발언',MOU:'업무협약',AMENDED:'개정',PROPOSES_AMENDMENT:'개정 제안',IMPLEMENTS:'시행',FOLLOW_UP:'후속 조치',REVIEWED:'취재 경험 공유',AFFILIATED_WITH:'현재 소속',FORMERLY_AFFILIATED_WITH:'과거 소속',AUTHORED:'저술',CO_AUTHORED:'공동 저술',
   COLLABORATED_WITH:'공동 연구',SPECIALIZES_IN:'전문 분야',RESEARCHES:'연구 주제',QUOTED_IN:'기사 인용',MADE_STATEMENT:'공개 발언',
   INTERVIEWED_BY:'취재 기자',PARTICIPATED_IN:'공식 참여',ADVISED:'자문',RELATED_TO:'기타 연관',FUNDED_BY:'연구비 지원',PUBLISHED_IN:'게재',COVERS:'취재 주제',
   CITED_SOURCE:'기사에 인용',INTERVIEWED:'확인된 인터뷰',REGISTERED_SOURCE:'등록한 취재원',ABOUT_TOPIC:'기사 주제',COVERS_TOPIC:'인터뷰 주제',AFFILIATION_AT_PUBLICATION:'기사 당시 소속',RECORDED_AFFILIATION:'등록된 소속'};
@@ -54,6 +56,10 @@ class SourceMap extends HTMLElement {
   disconnectedCallback(){this.version++;if(this.expanded)document.body.classList.remove('map-full-open');}
   params() {
     const p=new URLSearchParams();for(const [key,value] of Object.entries({chatId:this.dataset.chat,turn:this.dataset.turn,expertId:this.dataset.expert,focus:this.focusNode,q:this.query,limit:Math.max(this.limit,30)})) if(value)p.set(key,value);
+    if(!pagesMode&&!this.reporterMode){
+      p.set('network','1');
+      for(const k of ['category','period'])if(this.filters[k])p.set(k,this.filters[k]);
+    }
     return p;
   }
   async load() {
@@ -79,10 +85,10 @@ class SourceMap extends HTMLElement {
     const f=this.filters, all=this.graph.nodes;
     const edges=this.graph.edges.filter(e=>{
       const dates=[e.validFrom,e.validTo,e.date,...(e.evidence||[]).map(v=>v.date)].filter(Boolean);
-      return (!f.rel||e.type===f.rel) && (!f.scope||(f.scope==='public'?e.visibility==='public':e.visibility!=='public')) && (!f.year||dates.some(d=>String(d).startsWith(f.year)));
+      return (!f.category||e.category===f.category) && (!f.period||e.period===f.period) && (!f.rel||e.type===f.rel) && (!f.scope||(f.scope==='public'?e.visibility==='public':e.visibility!=='public')) && (!f.year||dates.some(d=>String(d).startsWith(f.year)));
     });
     const ids=new Set(edges.flatMap(e=>[e.source,e.target]));
-    let pool=all.filter(n=>(!f.scope&&!f.year&&!f.rel)||ids.has(n.id));
+    let pool=all.filter(n=>(!f.category&&!f.period&&!f.scope&&!f.year&&!f.rel)||ids.has(n.id));
     if(this.reporterMode && this.query){
       const needle=this.query.toLocaleLowerCase(),found=new Set(pool.filter(n=>n.label.toLocaleLowerCase().includes(needle)).map(n=>n.id));
       const neighbors=new Set(edges.filter(e=>found.has(e.source)||found.has(e.target)).flatMap(e=>[e.source,e.target]));pool=pool.filter(n=>found.has(n.id)||neighbors.has(n.id));
@@ -110,6 +116,7 @@ class SourceMap extends HTMLElement {
       <div class="map-controls"><form class="map-find" data-form="find">${icon('search',14)}<input name="q" type="search" aria-label="관계 지도 노드 검색" placeholder="노드 이름 또는 주제로 검색" value="${esc(this.query)}"><button aria-label="지도 검색" title="지도 검색">${icon('arrowright',14)}</button></form>
       ${button('filters','필터','sliders',`aria-expanded="${this.filterOpen}"`)}${button('list',this.list?'지도 보기':'목록 보기',this.list?'network':'file')}</div>
       ${this.filterOpen?`<div class="map-filters">${cfg('type','중심 노드 유형',Object.keys(nodeTypes).filter(k=>this.graph.nodes.some(n=>n.type===k)).map(t=>[t,typ(t)[0]]))}
+      ${pagesMode?'':cfg('category','관계 범주',(this.graph.categories||[]).map((v,i)=>[String(i+1),v]))+cfg('period','관계 시점',[['current','현재 소속'],['past','과거·당시'],['event','사건·기록']])}
       ${cfg('rel','관계 유형',[...new Set(this.graph.edges.map(e=>e.type))].map(k=>[k,rel(k)]))}${cfg('year','발생 연도',years.map(y=>[y,y]))}${pagesMode?'':cfg('scope','공개 범위',[['public','공개 자료'],['internal','내부 취재']])}</div>`:''}
       <div class="map-notice" role="status">${esc(this.notice || (typeof this.graph.message==='string'?this.graph.message:''))}</div>
       ${!nodes.length?`<div class="map-empty">${icon('network',29)}<h3>표시할 관계가 없습니다</h3><p>열람 가능한 자료에서 조건에 맞는 관계를 확인하지 못했습니다.</p>${this.query||Object.values(this.filters).some(Boolean)?button('clear','검색·필터 초기화','history'):''}</div>`:this.list?this.listView(g):this.canvas(g)}
@@ -199,14 +206,14 @@ class SourceMap extends HTMLElement {
       return `<section class="map-inspect" aria-label="노드 상세"><div class="inspect-heading"><div><small>${esc(typ(data.type)[0])}</small><h3>${esc(data.label)}</h3></div>${close}</div>
       <p>${esc([p.affiliation,p.position,Array.isArray(p.authors)?p.authors.join(', '):p.authors,p.publisher,p.date].filter(Boolean).join(' · '))}</p>
       ${p.summary?`<p>${esc(p.summary)}</p>`:''}${p.url||p.profileUrl?`<p>${link(p.url||p.profileUrl,p.profileUrl?'공식 프로필':'자료 원문')}</p>`:''}
-      <div class="map-node-tools">${button('focus','이 노드 중심으로','target')}${p.expertId?button('expert','전문가 상세','user'):''}</div>
+      <div class="map-node-tools">${!pagesMode&&this.reporterMode&&p.expertId?`<button class="btn small" data-action="background" data-id="${esc(p.expertId)}">연구·기관 관계</button><button class="btn small" data-action="words-person" data-id="${esc(p.expertId)}">공개 발언</button>`:''}${!pagesMode&&p.recordId?`<button class="btn small" data-action="official-detail" data-id="${esc(p.recordId)}">공식 기록</button>`:''}${!pagesMode&&p.watchId?`<button class="btn small" data-action="words-person" data-id="${esc(p.watchId)}">WORDS WATCH</button>`:''}${button('focus','이 노드 중심으로','target')}${p.expertId?button('expert','전문가 상세','user'):''}</div>
       ${nearby.length?`<details><summary>연결된 관계 ${nearby.length}개</summary>${nearby.map(e=>`<button class="relation-line" data-edge="${esc(e.id)}"><span>${esc(label(e.source))} → ${esc(label(e.target))}</span><small>${esc(rel(e.type))}</small></button>`).join('')}</details>`:''}</section>`;
     }
     return `<section class="map-inspect" aria-label="관계 근거"><div class="inspect-heading"><div><small>${esc(rel(data.type))} · ${esc(visibilityName[data.visibility]||data.visibility)}</small><h3>${esc(label(data.source))} → ${esc(label(data.target))}</h3></div>${close}</div><p>${esc(data.description)}</p>
-    <div class="evidence-meta">${esc([statuses[data.status]||data.status,data.validFrom&&'시작 '+data.validFrom,data.validTo&&'종료 '+data.validTo,data.verifiedAt&&'확인 '+data.verifiedAt].filter(Boolean).join(' · '))}</div>
+    <div class="evidence-meta">${esc([data.categoryLabel,statuses[data.status]||data.status,data.validFrom&&'시작 '+data.validFrom,data.validTo&&'종료 '+data.validTo,data.verifiedAt&&'확인 '+data.verifiedAt].filter(Boolean).join(' · '))}</div>
     ${this.reporterMode?`<div class="evidence-meta">${esc(connectionStyles[data.style]||'근거 기록')} · 근거 ${esc(data.count??data.evidence?.length??0)}건</div>`:''}
     ${(data.evidence||[]).map(ev=>`<div class="map-citation"><strong>${link(ev.url,ev.title||'근거 자료')}</strong><small>${esc([ev.kind,ev.date,ev.locator].filter(Boolean).join(' · '))}</small>${ev.excerpt?`<p>${esc(ev.excerpt)}</p>`:''}</div>`).join('')}
-    ${this.reporterMode||pagesMode?'':button('report','관계 수정 요청','edit')}</section>`;
+    ${this.reporterMode||pagesMode||data.readOnly?'':button('report','관계 수정 요청','edit')}</section>`;
   }
   select(kind,id){this.sel={kind,id};this.review=false;this.draw();const pane=this.querySelector('.map-inspect');if(pane){pane.tabIndex=-1;pane.focus({preventScroll:true});pane.scrollIntoView({block:'nearest'});}}
   message(text){this.notice=text;const el=this.querySelector('.map-notice');if(el)el.textContent=text;}
@@ -246,7 +253,11 @@ class SourceMap extends HTMLElement {
   }
   change(event) {
     const key=event.target.dataset.mapFilter;if(!key)return;
-    this.filters[key]=event.target.value;this.positions.clear();this.sel=null;this.draw();
+    this.filters[key]=event.target.value;this.positions.clear();this.sel=null;
+    if(['period','category'].includes(key)&&!this.reporterMode){
+      this.filters.rel='';this.filters.type='';this.load();return;
+    }
+    this.draw();
   }
   point(event,svg){const m=svg.getScreenCTM();if(!m)return{x:0,y:0};return new DOMPoint(event.clientX,event.clientY).matrixTransform(m.inverse());}
   down(event){
