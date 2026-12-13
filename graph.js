@@ -1,5 +1,5 @@
-import {icon} from './icons.js';
-import {apiURL, downloadApi, pagesMode, requestApi} from './transport.js';
+import {icon} from './icons.js?v=02d14d3aefc6';
+import {apiURL, downloadApi, pagesMode, requestApi} from './transport.js?v=02d14d3aefc6';
 
 const nodeTypes={
   Bill:['의안','#407073','square'],Law:['법률','#5d6473','square'],Legislator:['의원','#776eab','circle'],
@@ -8,7 +8,7 @@ const nodeTypes={
   Article:['기사','#73838e','square'],Statement:['발언','#7f8087','diamond'],Topic:['주제','#b06e32','hex'],
   Journalist:['기자','#8563a7','circle'],Interview:['인터뷰','#9472a8','diamond'],Policy:['정책','#8f8664','hex'],Event:['행사','#8b7e73','square']
 };
-const relations={SPONSORED:'법안 발의',STAFF_FOR:'의원실 근무 기록',SUBMITTED:'제출',REVIEWS:'심사',SERVES_ON:'위원회 활동',ANNOUNCED:'정책 발표',SPOKE_AT:'공개 발언',MOU:'업무협약',AMENDED:'개정',PROPOSES_AMENDMENT:'개정 제안',IMPLEMENTS:'시행',FOLLOW_UP:'후속 조치',REVIEWED:'취재 경험 공유',AFFILIATED_WITH:'현재 소속',FORMERLY_AFFILIATED_WITH:'과거 소속',AUTHORED:'저술',CO_AUTHORED:'공동 저술',
+const relations={MINUTES:'국회 회의록',SPONSORED:'법안 발의',STAFF_FOR:'의원실 근무 기록',SUBMITTED:'제출',REVIEWS:'심사',SERVES_ON:'위원회 활동',ANNOUNCED:'정책 발표',SPOKE_AT:'공개 발언',MOU:'업무협약',AMENDED:'개정',PROPOSES_AMENDMENT:'개정 제안',IMPLEMENTS:'시행',FOLLOW_UP:'후속 조치',REVIEWED:'취재 경험 공유',AFFILIATED_WITH:'현재 소속',FORMERLY_AFFILIATED_WITH:'과거 소속',AUTHORED:'저술',CO_AUTHORED:'공동 저술',
   COLLABORATED_WITH:'공동 연구',SPECIALIZES_IN:'전문 분야',RESEARCHES:'연구 주제',QUOTED_IN:'기사 인용',MADE_STATEMENT:'공개 발언',
   INTERVIEWED_BY:'취재 기자',PARTICIPATED_IN:'공식 참여',ADVISED:'자문',RELATED_TO:'기타 연관',FUNDED_BY:'연구비 지원',PUBLISHED_IN:'게재',COVERS:'취재 주제',
   CITED_SOURCE:'기사에 인용',INTERVIEWED:'확인된 인터뷰',REGISTERED_SOURCE:'등록한 취재원',ABOUT_TOPIC:'기사 주제',COVERS_TOPIC:'인터뷰 주제',AFFILIATION_AT_PUBLICATION:'기사 당시 소속',RECORDED_AFFILIATION:'등록된 소속'};

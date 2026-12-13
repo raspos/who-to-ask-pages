@@ -1,0 +1,22 @@
+#newsroom-root{max-width:1000px;margin:0 auto;padding-bottom:80px}
+.nr-search{display:flex;align-items:center;gap:10px;border:1px solid var(--line);box-shadow:0 2px 6px #00000008;border-radius:18px;padding:8px 10px 8px 18px;background:var(--page)}
+.nr-search input{flex:1;min-width:0;font:inherit;font-size:15px;border:0;outline:none;background:none;color:var(--ink)}
+.nr-search:focus-within{border-color:var(--sub)}
+.nr-search .btn{border-radius:13px}
+.nr-suggestions{margin:12px 0 16px;display:flex;flex-wrap:wrap;gap:7px}
+#nr-results{margin-top:24px;overflow-wrap:anywhere}
+.nr-card,.exp-card{padding:18px 0;border-bottom:1px solid var(--line);line-height:1.6;overflow-wrap:anywhere}
+.nr-card small,#record-details small,.exp-card small{font-size:12px;color:var(--muted)}
+.nr-title{display:block;padding:3px 0;font-size:17px;font-weight:650;text-align:left;color:var(--ink)}
+.nr-title:hover{text-decoration:underline}
+.nr-card p,#record-details p,.exp-card p{font-size:14px;color:var(--sub);white-space:pre-wrap;line-height:1.65;margin:6px 0}
+.nr-card p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.nr-card .toolbar,#record-details .toolbar,.exp-card .toolbar{margin-top:10px;gap:8px}
+.nr-card a,#record-details a{font-size:13px;color:var(--sub);text-decoration:underline;text-underline-offset:3px}
+#record-details h2,#experience h2{margin:4px 0 0;letter-spacing:-.6px;font-size:20px}
+.official-fields>div{display:grid;grid-template-columns:minmax(94px,24%) 1fr;gap:16px;font-size:13px;line-height:1.7;border-block-start:1px solid var(--line);padding:11px 0}
+.official-fields dt{color:var(--sub);font-weight:600}.official-fields dd{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.exp-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+dl.exp-metrics{font-size:13px;margin-block:12px;padding:12px;background:var(--soft);border-radius:12px}
+.exp-metrics dd{margin:2px 0;font-weight:650}.exp-card details{font-size:13px;margin-block:8px}.exp-card summary{cursor:pointer}
+@media(max-width:550px){.nr-search{padding-left:11px}.nr-title{font-size:16px}.official-fields>div{grid-template-columns:1fr;gap:3px}#record-details,#experience{overflow-wrap:anywhere}.nr-search input{font-size:14px}}

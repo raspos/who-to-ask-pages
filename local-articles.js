@@ -1,0 +1,210 @@
+// Optional article title index. This module doubles as a same-origin worker.
+const base = "https://www.joongang.co.kr/article/";
+const contact = /[@☎📞]|https?:\/\/|www\.|(?:[0-9][ .()/-]*){9}|1[568][0-9]{2}[- .][0-9]{4}|[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/iu;
+const invalid = "중앙일보 기사 제목 색인 파일을 확인해 주세요.";
+const storageError = "브라우저의 저장 공간과 사이트 데이터 허용 여부를 확인해 주세요.";
+
+function parseRow(line) {
+  const row = JSON.parse(line);
+  if (!row || typeof row.title !== "string" || !row.title.trim() || row.title.length > 300 ||
+      contact.test(row.title.normalize("NFKC")) || Object.keys(row).length !== 3 ||
+      typeof row.url !== "string" || !row.url.startsWith(base) || !/^\d{5,12}$/.test(row.url.slice(base.length)) ||
+      typeof row.date !== "string" || !/^\d{4}-\d\d-\d\d$/.test(row.date) ||
+      new Date(row.date).toISOString().slice(0,10) !== row.date) throw Error(invalid);
+  return row;
+}
+
+async function readFile(file, progress) {
+  if (!file?.size || file.size > 64 * 1024 * 1024) throw Error(invalid);
+  if (!self.DecompressionStream || !self.TextDecoderStream) throw Error("최신 브라우저에서 가져오기를 실행해 주세요.");
+  const stream = file.stream().pipeThrough(new DecompressionStream("gzip"))
+    .pipeThrough(new TextDecoderStream("utf-8", {fatal:true}));
+  const reader = stream.getReader(), chunks = [], seen = new Set();
+  let pending = "", lines = [], length = 0, first = "", last = "";
+  function add(line) {
+    if (line.length > 2048) throw Error(invalid);
+    const {title, date, url} = parseRow(line);
+    const id = url.slice(base.length);
+    if (seen.has(id)) return;
+    seen.add(id);
+    if (seen.size > 500000) throw Error(invalid);
+    if (!first || first > date) first = date;
+    if (last < date) last = date;
+    lines.push([title, date, id].join("\t"));
+    if (lines.length === 1000) {
+      chunks.push(lines.join("\n"));
+      lines = [];
+      if (chunks.length % 20 === 0) progress(seen.size);
+    }
+  }
+  try {
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      length += value.length;
+      if (length > 100 * 1024 * 1024) throw Error(invalid);
+      const parts = (pending + value).split("\n");
+      pending = parts.pop();
+      if (pending.length > 2048) throw Error(invalid);
+      for (const line of parts) add(line);
+    }
+    if (pending) add(pending);
+    if (!seen.size) throw Error(invalid);
+  } catch {
+    await reader.cancel().catch(() => {});
+    throw Error(invalid);
+  }
+  if (lines.length) chunks.push(lines.join("\n"));
+  return {chunks, meta: {count:seen.size, first, last}};
+}
+
+function openIndex() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("who-to-ask:titles:" + new URL(".", import.meta.url).pathname, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("titles");
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => resolve(req.result);
+  });
+}
+
+// Replace the prior file only after complete validation, in one transaction.
+function replaceIndex(db, data) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("titles", "readwrite"), store = tx.objectStore("titles");
+    tx.oncomplete = () => resolve(data?.meta || null);
+    tx.onabort = () => reject(tx.error);
+    try {
+      store.clear();
+      if (data) {
+        store.put(data.meta, 0);
+        data.chunks.forEach((text, i) => store.put(text, i + 1));
+      }
+    } catch (error) {
+      tx.abort();
+      reject(error);
+    }
+  });
+}
+
+function words(query) {
+  const ignore = /^(전문가|취재원|관련|기사|대해|찾아줘|찾아주세요|알려줘|알려주세요|설명할|있는|현업|실무자|누구|누구야|중앙일보|최근|간|에서|대한|어떤|싶어|말한|설명해|설명해줄)$/;
+  const tokens = String(query).slice(0, 512).normalize("NFKC").toLowerCase().match(/[a-z0-9가-힣]{2,}/g) || [];
+  return [...new Set(tokens.map(x => x.replace(/^(.{2,}?)(?:에서|으로|에게|에|을|를|은|는|의|이|가|과|와)$/, "$1"))
+    .filter(x => !ignore.test(x)))].slice(0, 12);
+}
+
+function readIndex(db, query, limit) {
+  return new Promise((resolve, reject) => {
+    const store = db.transaction("titles").objectStore("titles");
+    const status = store.get(0);
+    status.onerror = () => reject(status.error);
+    status.onsuccess = () => {
+      if (query === undefined) return resolve(status.result || null);
+      const terms = words(query), best = [];
+      if (!status.result || !terms.length) return resolve([]);
+      const cursor = store.openCursor(IDBKeyRange.lowerBound(1));
+      cursor.onerror = () => reject(cursor.error);
+      cursor.onsuccess = () => {
+        const page = cursor.result;
+        if (!page) return resolve(best.map(({title,date,url}) => ({title,date,url})));
+        for (const line of page.value.split("\n")) {
+          const title = line.slice(0, line.indexOf("\t"));
+          const text = title.normalize("NFKC").toLowerCase();
+          let score = 0;
+          for (const term of terms) if (text.includes(term)) score += 1;
+          if (!score) continue;
+          const [, date, id] = line.split("\t");
+          const end = best[limit - 1];
+          if (end && (score < end.score || (score === end.score && date <= end.date))) continue;
+          best.push({title,date,url:base + id,score});
+          best.sort((a,b) => b.score - a.score || b.date.localeCompare(a.date));
+          if (best.length > limit) best.pop();
+        }
+        page.continue();
+      };
+    };
+  });
+}
+
+if (typeof document === "undefined") {
+  self.onmessage = async ({data:{id, op, file, query, limit}}) => {
+    let db;
+    try {
+      const data = op === "import" ? await readFile(file, count => self.postMessage({id,count})) : null;
+      db = await openIndex();
+      const result = op === "import" || op === "remove" ? await replaceIndex(db, data) : await readIndex(db, query, limit);
+      self.postMessage({id,result});
+    } catch (e) {
+      self.postMessage({id,error:e.name === "Error" ? e.message : storageError});
+    } finally {
+      db?.close();
+    }
+  };
+}
+
+let worker, seq = 0;
+const requests = new Map();
+function request(message, progress) {
+  return new Promise((resolve, reject) => {
+    if (!worker) {
+      worker = new Worker(new URL("./local-articles.js?v=02d14d3aefc6", import.meta.url), {type:"module"});
+      worker.onmessage = ({data:{id, count, result, error}}) => {
+        const task = requests.get(id);
+        if (count) return task.progress?.(count);
+        requests.delete(id);
+        if (error) task.reject(Error(error));
+        else task.resolve(result);
+      };
+      worker.onerror = () => {
+        worker.terminate();
+        worker = null;
+        for (const task of requests.values()) task.reject(Error(storageError));
+        requests.clear();
+      };
+    }
+    const id = ++seq;
+    requests.set(id, {resolve, reject, progress});
+    worker.postMessage({id,...message});
+  });
+}
+
+export async function search(query, limit = 8) {
+  if (!query || !Number.isInteger(limit) || limit < 1) return [];
+  return request({op:"search", query, limit:Math.min(limit, 50)}).catch(() => []);
+}
+
+export function mount(element) {
+  element.innerHTML = `<h2>내 기기의 중앙일보 기사 제목</h2>
+    <p>선택한 색인은 이 브라우저에만 저장됩니다. 제목만 검색하며 발언이나 인용 근거로 사용하지 않습니다.</p>
+    <p role="status" aria-live="polite"></p>
+    <div class="toolbar">
+      <input type="file" accept=".jsonl.gz,.gz,application/gzip" hidden>
+      <button type="button" class="btn small" disabled>제목 색인 파일 선택 (.jsonl.gz)</button>
+      <span hidden><button type="button" class="btn small danger">이 기기에서 삭제</button></span>
+    </div>`;
+  const status = element.querySelector('[role="status"]'), input = element.querySelector("input");
+  const [choose, remove] = element.querySelectorAll("button");
+  async function update(op, file) {
+    choose.disabled = remove.disabled = true;
+    status.textContent = op === "import" ? "파일 확인 중…" : "";
+    try {
+      const meta = await request({op, file}, count => {
+        status.textContent = `${count.toLocaleString("ko-KR")}건 확인 중…`;
+      });
+      remove.parentElement.hidden = !meta;
+      status.textContent = meta ? `${meta.count.toLocaleString("ko-KR")}건 · ${meta.first} ~ ${meta.last}` : "저장된 제목이 없습니다.";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      choose.disabled = remove.disabled = false;
+    }
+  }
+  choose.onclick = () => input.click();
+  input.onchange = () => {
+    const [file] = input.files;
+    input.value = "";
+    if (file) update("import", file);
+  };
+  remove.onclick = () => update("remove");
+  return update("status");
+}

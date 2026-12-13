@@ -18,7 +18,7 @@ function fail(id, entry, reason) {
 
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL('./worker.js', import.meta.url));
+  worker = new Worker(new URL('./worker.js?v=02d14d3aefc6', import.meta.url));
   worker.onmessage = ({data}) => {
     const entry = pending.get(data.id);
     if (!entry) return;

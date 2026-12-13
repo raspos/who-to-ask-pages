@@ -10,9 +10,9 @@ let lastRevision = -1;
 let queue = Promise.resolve();
 
 async function loadRuntime() {
-  importScripts(new URL('pyodide.js', assets).href, new URL('./academic.js', self.location.href).href);
+  importScripts(new URL('pyodide.js', assets).href, new URL('./academic.js?v=02d14d3aefc6', self.location.href).href);
   const py = await loadPyodide({indexURL: assets.href});
-  const bundle = await fetch(new URL('./engine.zip', self.location.href));
+  const bundle = await fetch(new URL('./engine.zip?v=02d14d3aefc6', self.location.href));
   if (!bundle.ok) throw new Error('engine.zip');
   py.FS.writeFile('/tmp/engine.zip', new Uint8Array(await bundle.arrayBuffer()));
   py.runPython("from zipfile import ZipFile\nwith ZipFile('/tmp/engine.zip') as bundle: bundle.extractall('/home/pyodide/site')");
