@@ -1,4 +1,6 @@
-// Optional article title index. This module doubles as a same-origin worker.
+// Public metadata is fetched without query text. Personal imports stay in a separate database.
+const publicIndex = {"path": "./titles-3fa7c8800a1ec588.idx", "hash": "3fa7c8800a1ec588535c863ed7becd5166d61bf10cd6cf7212ed124f703d54ec", "count": 263916, "first": "2023-12-13", "last": "2026-12-13"};
+const release = publicIndex;
 const base = "https://www.joongang.co.kr/article/";
 const contact = /[@☎📞]|https?:\/\/|www\.|(?:[0-9][ .()/-]*){9}|1[568][0-9]{2}[- .][0-9]{4}|[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/iu;
 const invalid = "중앙일보 기사 제목 색인 파일을 확인해 주세요.";
@@ -14,17 +16,29 @@ function parseRow(line) {
   return row;
 }
 
-async function readFile(file, progress) {
+async function readFile(file, progress, compact = false) {
   if (!file?.size || file.size > 64 * 1024 * 1024) throw Error(invalid);
   if (!self.DecompressionStream || !self.TextDecoderStream) throw Error("최신 브라우저에서 가져오기를 실행해 주세요.");
   const stream = file.stream().pipeThrough(new DecompressionStream("gzip"))
     .pipeThrough(new TextDecoderStream("utf-8", {fatal:true}));
   const reader = stream.getReader(), chunks = [], seen = new Set();
   let pending = "", lines = [], length = 0, first = "", last = "";
+  let published;
   function add(line) {
     if (line.length > 2048) throw Error(invalid);
-    const {title, date, url} = parseRow(line);
-    const id = url.slice(base.length);
+    let title, date, id;
+    if (compact) {
+      // The digest authenticates the build format before decoding.
+      if (/^\d{4}-\d\d-\d\d$/.test(line)) { published = line; return; }
+      [id,title] = line.split("\t");
+      date = published;
+      if (!date || !title || !/^\d{5,12}$/.test(id)) throw Error(invalid);
+    } else {
+      const row = parseRow(line);
+      title = row.title;
+      date = row.date;
+      id = row.url.slice(base.length);
+    }
     if (seen.has(id)) return;
     seen.add(id);
     if (seen.size > 500000) throw Error(invalid);
@@ -58,9 +72,9 @@ async function readFile(file, progress) {
   return {chunks, meta: {count:seen.size, first, last}};
 }
 
-function openIndex() {
+function openIndex(published = false) {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("who-to-ask:titles:" + new URL(".", import.meta.url).pathname, 1);
+    const req = indexedDB.open((published ? "who-to-ask:public-titles:" : "who-to-ask:titles:") + new URL(".", import.meta.url).pathname, 1);
     req.onupgradeneeded = () => req.result.createObjectStore("titles");
     req.onerror = () => reject(req.error);
     req.onsuccess = () => resolve(req.result);
@@ -126,13 +140,54 @@ function readIndex(db, query, limit) {
   });
 }
 
+let loading;
+async function loadPublic(db) {
+  const old = await readIndex(db);
+  if (old?.hash === release.hash && old?.count === release.count) return old;
+  const controller = new AbortController();
+  const abort = setTimeout(() => controller.abort(), 55000);
+  let bytes;
+  try {
+    const response = await fetch(new URL(release.path, import.meta.url), {
+      signal:controller.signal, credentials:"omit", referrerPolicy:"no-referrer",
+      headers:{Accept:"application/octet-stream"}
+    });
+    if (!response.ok) throw Error(invalid);
+    bytes = await response.arrayBuffer();
+  } finally {
+    clearTimeout(abort);
+  }
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+  if (Array.from(sum, n=>n.toString(16).padStart(2,"0")).join("") !== release.hash) throw Error(invalid);
+  const data = await readFile(new Blob([bytes]), () => {}, true);
+  if (data.meta.count !== release.count || data.meta.first !== release.first || data.meta.last !== release.last)
+    throw Error(invalid);
+  data.meta.hash = release.hash;
+  return replaceIndex(db, data);
+}
+
+async function searchTitles(local, query, limit) {
+  const custom = await readIndex(local);
+  if (custom) return {rows:await readIndex(local, query, limit), custom:true, count:custom.count};
+  if (!release) return {rows:[]};
+  const db = await openIndex(true);
+  try {
+    if (!loading) loading = loadPublic(db).finally(()=>{ loading = undefined; });
+    const meta = await loading;
+    return {rows:await readIndex(db, query, limit), custom:false, count:meta.count};
+  } finally {
+    db.close();
+  }
+}
+
 if (typeof document === "undefined") {
   self.onmessage = async ({data:{id, op, file, query, limit}}) => {
     let db;
     try {
       const data = op === "import" ? await readFile(file, count => self.postMessage({id,count})) : null;
       db = await openIndex();
-      const result = op === "import" || op === "remove" ? await replaceIndex(db, data) : await readIndex(db, query, limit);
+      const result = op === "search" ? await searchTitles(db, query, limit) :
+        op === "import" || op === "remove" ? await replaceIndex(db, data) : await readIndex(db);
       self.postMessage({id,result});
     } catch (e) {
       self.postMessage({id,error:e.name === "Error" ? e.message : storageError});
@@ -147,7 +202,7 @@ const requests = new Map();
 function request(message, progress) {
   return new Promise((resolve, reject) => {
     if (!worker) {
-      worker = new Worker(new URL("./local-articles.js?v=02d14d3aefc6", import.meta.url), {type:"module"});
+      worker = new Worker(new URL("./local-articles.js?v=4b1cd0360921", import.meta.url), {type:"module"});
       worker.onmessage = ({data:{id, count, result, error}}) => {
         const task = requests.get(id);
         if (count) return task.progress?.(count);
@@ -169,18 +224,19 @@ function request(message, progress) {
 }
 
 export async function search(query, limit = 8) {
-  if (!query || !Number.isInteger(limit) || limit < 1) return [];
-  return request({op:"search", query, limit:Math.min(limit, 50)}).catch(() => []);
+  if (!query || !Number.isInteger(limit) || limit < 1) return {rows:[]};
+  return request({op:"search", query, limit:Math.min(limit, 50)});
 }
 
 export function mount(element) {
-  element.innerHTML = `<h2>내 기기의 중앙일보 기사 제목</h2>
-    <p>선택한 색인은 이 브라우저에만 저장됩니다. 제목만 검색하며 발언이나 인용 근거로 사용하지 않습니다.</p>
+  element.innerHTML = `<h2>중앙일보 기사 제목</h2>
+    ${release?`<p>공개 색인 ${release.count.toLocaleString("ko-KR")}건 · ${release.first} ~ ${release.last}</p>
+    <p>첫 기사 검색 때 약 11MB를 내려받습니다. 별도 파일을 선택하면 이 브라우저에서는 해당 파일을 우선 사용합니다.</p>`:'<p>이 브라우저에 저장할 파일을 선택하세요.</p>'}
     <p role="status" aria-live="polite"></p>
     <div class="toolbar">
       <input type="file" accept=".jsonl.gz,.gz,application/gzip" hidden>
       <button type="button" class="btn small" disabled>제목 색인 파일 선택 (.jsonl.gz)</button>
-      <span hidden><button type="button" class="btn small danger">이 기기에서 삭제</button></span>
+      <span hidden><button type="button" class="btn small danger">선택한 파일 삭제 후 공개 색인 사용</button></span>
     </div>`;
   const status = element.querySelector('[role="status"]'), input = element.querySelector("input");
   const [choose, remove] = element.querySelectorAll("button");
@@ -192,7 +248,7 @@ export function mount(element) {
         status.textContent = `${count.toLocaleString("ko-KR")}건 확인 중…`;
       });
       remove.parentElement.hidden = !meta;
-      status.textContent = meta ? `${meta.count.toLocaleString("ko-KR")}건 · ${meta.first} ~ ${meta.last}` : "저장된 제목이 없습니다.";
+      status.textContent = meta ? `${meta.count.toLocaleString("ko-KR")}건 · ${meta.first} ~ ${meta.last}` : (release?"공개 색인 사용 중":"저장된 제목이 없습니다.");
     } catch (error) {
       status.textContent = error.message;
     } finally {

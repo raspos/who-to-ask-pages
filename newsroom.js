@@ -1,4 +1,4 @@
-import { pagesMode } from './transport.js?v=02d14d3aefc6';
+import { pagesMode } from './transport.js?v=4b1cd0360921';
 
 // Keep only public topic choices and opaque event hashes for this open app.
 const seen=new Map();
@@ -93,7 +93,7 @@ export async function mount(el,view,initial,{api,esc,external,act,attrs}){
             <div class="toolbar">${act('official-detail','상세 보기','file','btn small',attrs(r.id))}${pagesMode?'':act('record-graph','관계 지도','network','btn small',attrs(r.id))}${external(r.url,'공식 출처 ↗')}</div></article>`).join('')||'<p class="empty-text">검색 범위 안에서 일치하는 공식 기록을 확인하지 못했습니다.</p>'}`;
       }else{
         loadStyle('words-watch');
-        const [{renderWords},d]=await Promise.all([import('./words-watch.js?v=02d14d3aefc6'),api('words?view='+view+'&q='+encodeURIComponent(q)+'&personId='+encodeURIComponent(person))]);
+        const [{renderWords},d]=await Promise.all([import('./words-watch.js?v=4b1cd0360921'),api('words?view='+view+'&q='+encodeURIComponent(q)+'&personId='+encodeURIComponent(person))]);
         if(turn!==count||!el.isConnected)return;
         const render=()=>{results.innerHTML=renderWords({...d,view},{esc,external});};
         render();

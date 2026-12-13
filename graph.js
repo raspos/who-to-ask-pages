@@ -1,5 +1,5 @@
-import {icon} from './icons.js?v=02d14d3aefc6';
-import {apiURL, downloadApi, pagesMode, requestApi} from './transport.js?v=02d14d3aefc6';
+import {icon} from './icons.js?v=4b1cd0360921';
+import {apiURL, downloadApi, pagesMode, requestApi} from './transport.js?v=4b1cd0360921';
 
 const nodeTypes={
   Bill:['의안','#407073','square'],Law:['법률','#5d6473','square'],Legislator:['의원','#776eab','circle'],
