@@ -202,7 +202,7 @@ const requests = new Map();
 function request(message, progress) {
   return new Promise((resolve, reject) => {
     if (!worker) {
-      worker = new Worker(new URL("./local-articles.js?v=4b1cd0360921", import.meta.url), {type:"module"});
+      worker = new Worker(new URL("./local-articles.js?v=e64eb99660e0", import.meta.url), {type:"module"});
       worker.onmessage = ({data:{id, count, result, error}}) => {
         const task = requests.get(id);
         if (count) return task.progress?.(count);

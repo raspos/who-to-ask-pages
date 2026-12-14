@@ -1,4 +1,4 @@
-import { pagesMode } from './transport.js?v=4b1cd0360921';
+import { pagesMode } from './transport.js?v=e64eb99660e0';
 
 export function mountRadar(root, {api, esc, external, icon, searchAlternatives,initialId,initialDays,alternatives,contactLabels,focus}) {
   const filters={days:initialDays||7,q:'',source:'',group:'',topic:'',from:'',to:''};
