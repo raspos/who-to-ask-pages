@@ -1,6 +1,7 @@
 // Static, provisional article links. No browser imports, text of statements or verified rankings.
+import {latestRelease, fetchIndex} from './pages-release.js?v=0651d236f215';
 const release = {"path": "./experts-01b10b8a469e6c87.idx", "hash": "01b10b8a469e6c873f509e770d2530d99700d3412d54a9779337339cb97cfec0"};
-let snapshot;
+let snapshot, current, updating;
 async function readSample() {
   const response = await fetch(new URL(release.path,import.meta.url), {
     credentials:'omit', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(45000)
@@ -13,7 +14,21 @@ async function readSample() {
   return new Response(stream).json();
 }
 
-export function loadSample(){
+export async function loadSample(){
+  const update = await latestRelease();
+  if (update && current?.hash !== update.sample) {
+    if (!updating) updating = (async () => {
+      const bytes = await fetchIndex('expert-sample.idx', update.sample);
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const data = await new Response(stream).json();
+      if (data.rows.length!==update.observations || data.articles.length!==update.articles ||
+          data.profiles.length!==update.profiles) throw Error('Incomplete public sample');
+      data.asOf = update.updated.slice(0,16).replace('T',' ')+' KST';
+      current = {hash:update.sample,data};
+    })().finally(()=>{updating=null;});
+    try { await updating; } catch { /* Keep the last valid release during a Pages cache transition. */ }
+  }
+  if (current) return current.data;
   return snapshot ||= readSample().catch(error=>{snapshot=null;throw error;});
 }
 

@@ -1,4 +1,6 @@
 // Public metadata is fetched without query text. Personal imports stay in a separate database.
+import {latestRelease, fetchIndex} from './pages-release.js?v=0651d236f215';
+
 const publicIndex = {"path": "./titles-3fa7c8800a1ec588.idx", "hash": "3fa7c8800a1ec588535c863ed7becd5166d61bf10cd6cf7212ed124f703d54ec", "count": 263916, "first": "2023-12-13", "last": "2026-12-13"};
 const release = publicIndex;
 const base = "https://www.joongang.co.kr/article/";
@@ -107,7 +109,7 @@ function words(query) {
     .filter(x => !ignore.test(x)))].slice(0, 12);
 }
 
-function readIndex(db, query, limit) {
+function readIndex(db, query, limit, additions = []) {
   return new Promise((resolve, reject) => {
     const store = db.transaction("titles").objectStore("titles");
     const status = store.get(0);
@@ -116,12 +118,8 @@ function readIndex(db, query, limit) {
       if (query === undefined) return resolve(status.result || null);
       const terms = words(query), best = [];
       if (!status.result || !terms.length) return resolve([]);
-      const cursor = store.openCursor(IDBKeyRange.lowerBound(1));
-      cursor.onerror = () => reject(cursor.error);
-      cursor.onsuccess = () => {
-        const page = cursor.result;
-        if (!page) return resolve(best.map(({title,date,url}) => ({title,date,url})));
-        for (const line of page.value.split("\n")) {
+      function consider(chunk) {
+        for (const line of chunk.split("\n")) {
           const title = line.slice(0, line.indexOf("\t"));
           const text = title.normalize("NFKC").toLowerCase();
           let score = 0;
@@ -134,6 +132,14 @@ function readIndex(db, query, limit) {
           best.sort((a,b) => b.score - a.score || b.date.localeCompare(a.date));
           if (best.length > limit) best.pop();
         }
+      }
+      for (const chunk of additions) consider(chunk);
+      const cursor = store.openCursor(IDBKeyRange.lowerBound(1));
+      cursor.onerror = () => reject(cursor.error);
+      cursor.onsuccess = () => {
+        const page = cursor.result;
+        if (!page) return resolve(best.map(({title,date,url}) => ({title,date,url})));
+        consider(page.value);
         page.continue();
       };
     };
@@ -166,6 +172,19 @@ async function loadPublic(db) {
   return replaceIndex(db, data);
 }
 
+// The signed-off base stays in IndexedDB. Cache just the cumulative supplement in this worker.
+let supplement, updating;
+async function loadSupplement() {
+  const info = await latestRelease();
+  if (!info) return supplement;
+  if (!info.added) return supplement = null;
+  if (supplement?.hash === info.titles) return supplement;
+  const bytes = await fetchIndex('title-updates.idx', info.titles);
+  const data = await readFile(new Blob([bytes]), () => {});
+  if (data.meta.count !== info.added) throw Error(invalid);
+  return supplement = {...data, hash:info.titles};
+}
+
 async function searchTitles(local, query, limit) {
   const custom = await readIndex(local);
   if (custom) return {rows:await readIndex(local, query, limit), custom:true, count:custom.count};
@@ -173,8 +192,10 @@ async function searchTitles(local, query, limit) {
   const db = await openIndex(true);
   try {
     if (!loading) loading = loadPublic(db).finally(()=>{ loading = undefined; });
-    const meta = await loading;
-    return {rows:await readIndex(db, query, limit), custom:false, count:meta.count};
+    if (!updating) updating = loadSupplement().catch(() => supplement).finally(() => { updating = undefined; });
+    const [meta, extra] = await Promise.all([loading,updating]);
+    return {rows:await readIndex(db, query, limit, extra?.chunks), custom:false,
+            count:meta.count + (extra?.meta.count || 0)};
   } finally {
     db.close();
   }
@@ -202,7 +223,7 @@ const requests = new Map();
 function request(message, progress) {
   return new Promise((resolve, reject) => {
     if (!worker) {
-      worker = new Worker(new URL("./local-articles.js?v=e64eb99660e0", import.meta.url), {type:"module"});
+      worker = new Worker(new URL("./local-articles.js?v=0651d236f215", import.meta.url), {type:"module"});
       worker.onmessage = ({data:{id, count, result, error}}) => {
         const task = requests.get(id);
         if (count) return task.progress?.(count);
@@ -230,7 +251,7 @@ export async function search(query, limit = 8) {
 
 export function mount(element) {
   element.innerHTML = `<h2>중앙일보 기사 제목</h2>
-    ${release?`<p>공개 색인 ${release.count.toLocaleString("ko-KR")}건 · ${release.first} ~ ${release.last}</p>
+    ${release?`<p data-release>공개 색인 ${release.count.toLocaleString("ko-KR")}건 · ${release.first} ~ ${release.last}</p>
     <p>첫 기사 검색 때 약 11MB를 내려받습니다. 별도 파일을 선택하면 이 브라우저에서는 해당 파일을 우선 사용합니다.</p>`:'<p>이 브라우저에 저장할 파일을 선택하세요.</p>'}
     <p role="status" aria-live="polite"></p>
     <div class="toolbar">
@@ -239,6 +260,13 @@ export function mount(element) {
       <span hidden><button type="button" class="btn small danger">선택한 파일 삭제 후 공개 색인 사용</button></span>
     </div>`;
   const status = element.querySelector('[role="status"]'), input = element.querySelector("input");
+  const summary = element.querySelector('[data-release]');
+  if (summary) latestRelease().then(info => {
+    if (!info?.added) return;
+    const first = info.first < release.first ? info.first : release.first;
+    const last = info.last > release.last ? info.last : release.last;
+    summary.textContent = `공개 색인 ${(release.count+info.added).toLocaleString("ko-KR")}건 · ${first} ~ ${last} · 추가 ${info.added.toLocaleString("ko-KR")}건 포함`;
+  }).catch(() => {});
   const [choose, remove] = element.querySelectorAll("button");
   async function update(op, file) {
     choose.disabled = remove.disabled = true;

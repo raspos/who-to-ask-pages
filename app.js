@@ -265,7 +265,7 @@ function titleSummary(result) {
 async function findTitles(result,query) {
   const data=result.titleSearch={id:++titleId,pending:true};
   try{
-    const index=await import('./local-articles.js?v=e64eb99660e0');
+    const index=await import('./local-articles.js?v=0651d236f215');
     Object.assign(data,await index.search(query,8));
   }catch{data.error=true;}
   data.pending=false;
@@ -495,7 +495,7 @@ function publicSample(area, query, radar, days, inline=false) {
     history.pushState({sample},'','#'+view);
     return route('radar',null,false,sample);
   };
-  import('./pages-sample.js?v=e64eb99660e0').then(({mountSample})=>{
+  import('./pages-sample.js?v=0651d236f215').then(({mountSample})=>{
     if(area.isConnected)return mountSample(area,{esc,external,query,radar,inline,days,openSample});
   }).catch(()=>{area.textContent='중앙일보 기사 후보 색인을 열지 못했습니다.';});
 }
@@ -508,7 +508,7 @@ function main() {
     state.view === 'home' ? homeView() : state.view === 'chat' ? chatView() :
     ['assembly','issue','watch'].includes(state.view)?'<section class="page" id="newsroom-root"></section>':['db','saved'].includes(state.view) ? libraryView() : state.view === 'graph' ? graphPage() : state.view==='reporters'?reportersPage():state.view==='radar'?'<section class="page radar-page" id="radar-root"><p role="status">확인 범위를 불러오고 있습니다…</p></section>':state.view === 'history' ? historyView() : settingsView();
   const localIndex=pagesMode&&$('#local-index');
-  if(localIndex)import('./local-articles.js?v=e64eb99660e0').then(m=>{
+  if(localIndex)import('./local-articles.js?v=0651d236f215').then(m=>{
     if(localIndex.isConnected)return m.mount(localIndex);
   }).catch(()=>localIndex.textContent='기사 제목을 열 수 없습니다. 브라우저 저장 공간을 확인하세요.');
   const panel=$('#newsroom-root');

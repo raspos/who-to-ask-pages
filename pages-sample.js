@@ -1,4 +1,4 @@
-import {loadSample, searchSample} from './pages-sample-data.js?v=e64eb99660e0';
+import {loadSample, searchSample} from './pages-sample-data.js?v=0651d236f215';
 
 const count = n => Number.isFinite(n) ? n.toLocaleString('ko-KR', {maximumFractionDigits:2}) : '—';
 const percent = n => Number.isFinite(n) ? count(n) + '%' : '—';
@@ -69,9 +69,9 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
   function scope() {
     const {asOf, first, last, ok, total} = result;
     return `<p class="field-help">${esc(first)} ~ ${esc(last)} · 공개 제목 중 본문 확보 ${count(ok)} / ${count(total)}건
-      (${percent(total ? 100 * ok / total : null)})${ok < total || !total ? ' · 불완전한 표본' : ''}</p>
+      (${percent(total ? 100 * ok / total : null)})${ok < total || !total ? ' · 불완전한 표본' : ''} · 자료 기준 ${esc(asOf)}</p>
       <details class="source-status"><summary>집계 기준과 수집 시점</summary>
-        <p>${esc(asOf)} 수집분입니다. 공개 기사에서 발언 위치와 인물 표기를 자동 대조했습니다. 검색은 기사 제목, 발언 주제, 이름과 당시 소속·직책을 사용합니다. 이름과 당시 소속·직책이 같으면 기사당 한 번 집계합니다. 후보 수는 실제 인원과 다를 수 있습니다.</p>
+        <p>공개 기사에서 발언 위치와 인물 표기를 자동 대조했습니다. 검색은 기사 제목, 발언 주제, 이름과 당시 소속·직책을 사용합니다. 이름과 당시 소속·직책이 같으면 기사당 한 번 집계합니다. 후보 수는 실제 인원과 다를 수 있습니다.</p>
         ${radar ? '<p>인용 횟수는 전문성 평가와 무관합니다. HHI는 후보별 인용 비중(%)을 제곱해 더한 수치로 10,000에 가까울수록 소수에 집중됩니다.</p>' : ''}
       </details>`;
   }
