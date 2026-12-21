@@ -6,7 +6,7 @@ export const apiURL = path => new URL(path, apiRoot).href;
 
 export async function requestApi(path, options = {}) {
   if (pagesMode) {
-    const runtime = await import('./pages/transport.js?v=e64eb99660e0');
+    const runtime = await import('./pages/transport.js?v=aa1518529fe0');
     return runtime.request(path, options);
   }
   return fetch(apiURL(path), options);

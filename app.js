@@ -1,5 +1,5 @@
 import { icon } from './icons.js?v=e64eb99660e0';
-import { apiURL, downloadApi, pagesMode, requestApi } from './transport.js?v=e64eb99660e0';
+import { apiURL, downloadApi, pagesMode, requestApi } from './transport.js?v=835163b8c31a';
 import './graph.js?v=e64eb99660e0';
 // Enabled by the Pages builder only when an approved article sample is bundled.
 const pagesSample = pagesMode;
@@ -54,6 +54,14 @@ let version = 0;
 let dialogOpener;
 let theme = 'system';
 let pagesBoot = pagesMode ? 'loading' : 'ready';
+let bootPercent = 0;
+function updateBoot(step) {
+  if (!pagesMode || pagesBoot !== 'loading') return;
+  // Ten worker milestones, session restoration, then chats and saved experts.
+  bootPercent = Math.max(bootPercent, Math.round(100 * step / 12));
+  const label = $('[data-boot-percent]');
+  if (label) label.textContent = bootPercent + '%';
+}
 const themeKey = pagesMode ? 'wta-theme:' + new URL('.', import.meta.url).pathname : 'wta-theme';
 try { theme = localStorage.getItem(themeKey) || 'system'; } catch {}
 function applyTheme() {
@@ -70,6 +78,7 @@ applyTheme();
 
 async function api(path, method = 'GET', body) {
   const response = await requestApi(path, {
+    ...(pagesMode && path === 'session' ? {onBootStep:updateBoot} : {}),
     method, credentials:'same-origin', headers: body === undefined ? {} : {'Content-Type':'application/json'},
     body: body === undefined ? undefined : JSON.stringify(body)
   });
@@ -126,7 +135,7 @@ function composer(home) {
     <button class="send" type="submit" ${pagesBoot==='ready'?'':'disabled'} aria-label="${state.busy ? '검색 화면에서 중지' : '질문 보내기'}" title="${state.busy ? '검색 화면에서 중지':'질문 보내기'}">${icon(state.busy?'stop':'send',20)}</button></div></form></div>`;
 }
 function homeView() {
-  const status = pagesBoot === 'loading' ? '공개 검색 자료를 불러오는 중…' : pagesBoot === 'failed' ? '공개 검색 자료를 불러오지 못했습니다. ' + act('retry-pages','다시 시도','history','btn small') : '취재 기록은 이 브라우저에 저장됩니다.';
+  const status = pagesBoot === 'loading' ? `공개 검색 자료 준비 중 · <strong data-boot-percent>${bootPercent}%</strong>` : pagesBoot === 'failed' ? '공개 검색 자료를 불러오지 못했습니다. ' + act('retry-pages','다시 시도','history','btn small') : '취재 기록은 이 브라우저에 저장됩니다.';
   return `<section class="home"><div class="home-content"><div class="hero-intro">
     <div class="wordmark">${brand()} WHO TO ASK</div>
     <h1>누구한테 물어보지?</h1>${pagesMode&&pagesBoot!=='ready'?`<p role="status">${status}</p>`:''}</div>
@@ -487,6 +496,22 @@ async function sourcePanel(panel,view){
   panel.querySelector('form')?.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation();load();});
   await load();
 }
+function linkedSampleProfile(group) {
+  // Never match a provisional name alone or link to an internal contact.
+  const key = value => String(value || '').normalize('NFKC').replace(/대학교/g,'대').replace(/\s+/g,'');
+  const org = key(group.org);
+  const articles = new Set(group.items.map(item=>item.url));
+  const matches = new Set();
+  for (const e of allExperts()) {
+    if (!['catalog','archive'].includes(e.origin) || !e.id || e.name!==group.name || !org) continue;
+    const evidence = [e.match,...(e.evidence||[]),...(e.joongang?.timeline||[])];
+    const shared = evidence.some(row=>row?.url && articles.has(row.url));
+    const sameOrg = [e.affiliation,...(e.joongang?.timeline||[]).map(row=>row.affiliationAtTime)]
+      .some(value=>key(value)===org || (key(value).endsWith('대') && org.startsWith(key(value))));
+    if (shared && sameOrg) matches.add(e.id);
+  }
+  return matches.size===1 ? act('detail','기존 전문가 프로필 보기','user','btn small',attrs([...matches][0])) : '';
+}
 function publicSample(area, query, radar, days, inline=false) {
   const openSample=(query,analysis,days)=>{
     const view=analysis?'radar':'articles';
@@ -495,9 +520,9 @@ function publicSample(area, query, radar, days, inline=false) {
     history.pushState({sample},'','#'+view);
     return route('radar',null,false,sample);
   };
-  import('./pages-sample.js?v=07d624be36d9').then(({mountSample})=>{
+  import('./pages-sample.js?v=dd9568011989').then(({mountSample})=>{
     if(area.isConnected)return mountSample(area,{esc,external,query,radar,inline,days,openSample,
-      openProfile:body=>showDialog(dialogHead('기사 속 전문가 후보','user')+body)});
+      linkedProfile:linkedSampleProfile,openProfile:body=>showDialog(dialogHead('기사 속 전문가 후보','user')+body)});
   }).catch(()=>{area.textContent='중앙일보 기사 후보 색인을 열지 못했습니다.';});
 }
 function main() {
@@ -1277,7 +1302,9 @@ async function init() {
   render();
   try {
     state.session=await api('session');
+    updateBoot(11);
     await Promise.all([refreshChats(),refreshCollections()]);
+    updateBoot(12);
     pagesBoot='ready';
     if(pagesMode){
       $('.hero-intro [role="status"]')?.remove();

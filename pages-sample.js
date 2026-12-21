@@ -4,7 +4,7 @@ const count = n => Number.isFinite(n) ? n.toLocaleString('ko-KR', {maximumFracti
 const percent = n => Number.isFinite(n) ? count(n) + '%' : '—';
 const periods = [[0,'전체 기간'],[7,'최근 7일'],[30,'최근 30일'],[90,'최근 90일'],[365,'최근 1년']];
 
-export async function mountSample(root, {esc, external, query='', radar=false, inline=false, days=0, openSample, openProfile}) {
+export async function mountSample(root, {esc, external, query='', radar=false, inline=false, days=0, openSample, openProfile, linkedProfile}) {
   const term = String(query || '').trim();
   const span = periods.some(([n]) => n === Number(days)) ? Number(days) : 0;
   const section = document.createElement('section');
@@ -59,6 +59,7 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
         <p>기사 당시 · ${esc([org,role].filter(Boolean).join(' · ') || '소속·직책 미확인')}</p>
       </div></div>
       <p class="fields">자동 추출 · 확인 필요 · 기사 원문에서 발언자와 소속을 확인하세요.</p>
+      ${linkedProfile?.(group) || ''}
       <section class="profile-section"><h3>검색 결과 내 인용 이력</h3>
         <p>기사 ${count(group.articles)}건 · 발언 후보 ${count(group.quotes)}건</p>
         <p class="meta-line">첫 기사 ${esc(items.at(-1).date)} · 최근 기사 ${esc(items[0].date)}</p>
@@ -73,13 +74,17 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
 
   function card(group, compact=false) {
     const [latest, ...others] = group.items;
+    const index = cards.push(group)-1;
+    const profileButton = `type="button" data-sample="profile" data-card="${index}" aria-haspopup="dialog"`;
     return `<article class="expert-row">
-      <div class="expert-top"><button type="button" class="person" data-sample="profile"
-        data-card="${cards.push(group)-1}" aria-haspopup="dialog" aria-label="${esc(group.name)} 상세 보기">
+      <div class="expert-top"><button class="person" ${profileButton} aria-label="${esc(group.name)} 상세 보기">
         <strong>${esc(group.name)}</strong><span aria-hidden="true">›</span></button>
         <span class="meta-line">${esc([group.org,group.role].filter(Boolean).join(' · '))} · 기사 ${count(group.articles)}건</span></div>
       ${latest?.tags.length ? `<div class="meta-line">${esc(latest.tags.slice(0,4).join(' · '))}</div>` : ''}
-      ${latest ? source(latest) : ''}
+      <div class="hit-bottom">
+        ${latest ? source(latest) : ''}
+        <button ${profileButton} class="quick-link more-link" aria-label="${esc(group.name)} 더 보기">더 보기</button>
+      </div>
       ${compact || !others.length ? '' : `<details class="source-status"><summary>다른 기사 ${count(others.length)}건</summary>${others.map(source).join('')}</details>`}
     </article>`;
   }

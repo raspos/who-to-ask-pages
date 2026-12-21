@@ -9,16 +9,37 @@ let initialized = false;
 let lastRevision = -1;
 let queue = Promise.resolve();
 
-async function loadRuntime() {
+async function loadRuntime(id) {
+  const step = bootStep => self.postMessage({id, bootStep});
+  step(1);
   importScripts(new URL('pyodide.js', assets).href, new URL('./academic.js?v=e64eb99660e0', self.location.href).href);
-  const py = await loadPyodide({indexURL: assets.href});
+  step(2);
+  // Count completed runtime resources, including cached loads. No timer or second fetch.
+  const files = new Set(['pyodide.asm.js','pyodide.asm.wasm','pyodide-lock.json','python_stdlib.zip']
+    .map(name => new URL(name, assets).href));
+  let observer;
+  if (self.PerformanceObserver?.supportedEntryTypes?.includes('resource')) {
+    observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) {
+        if (files.delete(entry.name)) step(6 - files.size);
+      }
+    });
+    observer.observe({entryTypes:['resource']});
+  }
+  let py;
+  try { py = await loadPyodide({indexURL: assets.href}); }
+  finally { observer?.disconnect(); }
+  step(7);
   const bundle = await fetch(new URL('./engine.zip?v=e64eb99660e0', self.location.href));
   if (!bundle.ok) throw new Error('engine.zip');
   py.FS.writeFile('/tmp/engine.zip', new Uint8Array(await bundle.arrayBuffer()));
   py.runPython("from zipfile import ZipFile\nwith ZipFile('/tmp/engine.zip') as bundle: bundle.extractall('/home/pyodide/site')");
   py.FS.unlink('/tmp/engine.zip');
+  step(8);
   await py.loadPackage('sqlite3');
+  step(9);
   await py.runPythonAsync("import sys\nsys.path.insert(0, '/home/pyodide/site')\nimport pages_engine");
+  step(10);
   return {py, engine: py.globals.get('pages_engine')};
 }
 
@@ -61,7 +82,7 @@ const equal = (a, b) => a && a.length === b.length && a.every((value, i) => valu
 
 async function execute(msg) {
   const [{py, engine}, store] = await Promise.all([
-    runtimePromise ||= loadRuntime().catch(error => { runtimePromise = undefined; throw error; }),
+    runtimePromise ||= loadRuntime(msg.id).catch(error => { runtimePromise = undefined; throw error; }),
     storagePromise ||= openStorage().catch(error => { storagePromise = undefined; throw error; }),
   ]);
   const snapshot = await read(store);

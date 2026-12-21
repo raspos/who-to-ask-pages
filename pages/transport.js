@@ -18,10 +18,14 @@ function fail(id, entry, reason) {
 
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL('./worker.js?v=e64eb99660e0', import.meta.url));
+  worker = new Worker(new URL('./worker.js?v=e49d9946aac9', import.meta.url));
   worker.onmessage = ({data}) => {
     const entry = pending.get(data.id);
     if (!entry) return;
+    if (Number.isInteger(data.bootStep)) {
+      entry.onBootStep?.(data.bootStep);
+      return;
+    }
     if (data.progress) {
       if (!entry.stream) {
         entry.resolve(new Response(new ReadableStream({
@@ -58,7 +62,7 @@ export async function request(path, options = {}) {
   const target = getWorker();
   const id = ++nextId;
   return new Promise((resolve, reject) => {
-    const entry = {resolve, reject, signal};
+    const entry = {resolve, reject, signal, onBootStep:options.onBootStep};
     entry.abort = () => {
       if (!pending.has(id)) return;
       target.postMessage({id, cancel: true});
