@@ -495,8 +495,9 @@ function publicSample(area, query, radar, days, inline=false) {
     history.pushState({sample},'','#'+view);
     return route('radar',null,false,sample);
   };
-  import('./pages-sample.js?v=0651d236f215').then(({mountSample})=>{
-    if(area.isConnected)return mountSample(area,{esc,external,query,radar,inline,days,openSample});
+  import('./pages-sample.js?v=07d624be36d9').then(({mountSample})=>{
+    if(area.isConnected)return mountSample(area,{esc,external,query,radar,inline,days,openSample,
+      openProfile:body=>showDialog(dialogHead('기사 속 전문가 후보','user')+body)});
   }).catch(()=>{area.textContent='중앙일보 기사 후보 색인을 열지 못했습니다.';});
 }
 function main() {

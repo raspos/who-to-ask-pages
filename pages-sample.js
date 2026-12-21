@@ -4,7 +4,7 @@ const count = n => Number.isFinite(n) ? n.toLocaleString('ko-KR', {maximumFracti
 const percent = n => Number.isFinite(n) ? count(n) + '%' : '—';
 const periods = [[0,'전체 기간'],[7,'최근 7일'],[30,'최근 30일'],[90,'최근 90일'],[365,'최근 1년']];
 
-export async function mountSample(root, {esc, external, query='', radar=false, inline=false, days=0, openSample}) {
+export async function mountSample(root, {esc, external, query='', radar=false, inline=false, days=0, openSample, openProfile}) {
   const term = String(query || '').trim();
   const span = periods.some(([n]) => n === Number(days)) ? Number(days) : 0;
   const section = document.createElement('section');
@@ -27,6 +27,8 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
   const mode = radar ? '취재원 후보 보기' : '인용 분석 보기';
   const switchButton = `<button class="btn small" type="button" data-sample="switch">${mode}</button>`;
   const pageSize = inline ? 2 : radar ? 4 : 10;
+  // A name can occur under multiple affiliations or roles. Keep the exact displayed group.
+  const cards = [];
   let shown = 0;
 
   function filters() {
@@ -43,10 +45,38 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
     return `<div class="body-source">${esc(item.date)} · ${valid ? external(item.url,esc(item.title)+' ↗') : esc(item.title)}</div>`;
   }
 
+  function profile(group) {
+    const {name, org, role, items} = group;
+    const topics = new Map();
+    for (const item of items) {
+      for (const tag of item.tags) topics.set(tag, (topics.get(tag) || 0) + 1);
+    }
+    const frequent = [...topics].sort((a,b) => b[1]-a[1]).slice(0,6);
+    const recent = items.slice(0,5), older = items.slice(5);
+    const article = item => `<li>${source(item)}<small>발언 후보 ${count(item.quotes)}건</small></li>`;
+    return `<div class="dialog-body article-evidence">
+      <div class="detail-person"><div><h2>${esc(name)}</h2>
+        <p>기사 당시 · ${esc([org,role].filter(Boolean).join(' · ') || '소속·직책 미확인')}</p>
+      </div></div>
+      <p class="fields">자동 추출 · 확인 필요 · 기사 원문에서 발언자와 소속을 확인하세요.</p>
+      <section class="profile-section"><h3>검색 결과 내 인용 이력</h3>
+        <p>기사 ${count(group.articles)}건 · 발언 후보 ${count(group.quotes)}건</p>
+        <p class="meta-line">첫 기사 ${esc(items.at(-1).date)} · 최근 기사 ${esc(items[0].date)}</p>
+        ${frequent.length ? `<p class="fields">주요 주제 · ${frequent.map(([tag,n])=>esc(tag)+' '+count(n)+'건').join(' · ')}</p>` : ''}
+      </section>
+      <section class="profile-section"><h3>관련 기사 · 최신순</h3>
+        <ol class="evidence-list">${recent.map(article).join('')}</ol>
+        ${older.length ? `<details class="source-status"><summary>이전 기사 ${count(older.length)}건 더 보기</summary>
+          <ol class="evidence-list" start="${recent.length+1}">${older.map(article).join('')}</ol></details>` : ''}
+      </section></div>`;
+  }
+
   function card(group, compact=false) {
     const [latest, ...others] = group.items;
     return `<article class="expert-row">
-      <div class="expert-top"><strong>${esc(group.name)}</strong>
+      <div class="expert-top"><button type="button" class="person" data-sample="profile"
+        data-card="${cards.push(group)-1}" aria-haspopup="dialog" aria-label="${esc(group.name)} 상세 보기">
+        <strong>${esc(group.name)}</strong><span aria-hidden="true">›</span></button>
         <span class="meta-line">${esc([group.org,group.role].filter(Boolean).join(' · '))} · 기사 ${count(group.articles)}건</span></div>
       ${latest?.tags.length ? `<div class="meta-line">${esc(latest.tags.slice(0,4).join(' · '))}</div>` : ''}
       ${latest ? source(latest) : ''}
@@ -107,6 +137,7 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
     const button = event.target.closest('[data-sample]');
     if (!button) return;
     event.stopPropagation();
+    if (button.dataset.sample === 'profile') return openProfile(profile(cards[button.dataset.card]));
     if (button.dataset.sample === 'more') return append();
     open(button.dataset.sample === 'switch' && !radar);
   });
