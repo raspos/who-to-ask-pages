@@ -30,7 +30,7 @@ async function loadRuntime(id) {
   try { py = await loadPyodide({indexURL: assets.href}); }
   finally { observer?.disconnect(); }
   step(7);
-  const bundle = await fetch(new URL('./engine.zip?v=e64eb99660e0', self.location.href));
+  const bundle = await fetch(new URL('./engine.zip?v=3cdba3290ec1', self.location.href));
   if (!bundle.ok) throw new Error('engine.zip');
   py.FS.writeFile('/tmp/engine.zip', new Uint8Array(await bundle.arrayBuffer()));
   py.runPython("from zipfile import ZipFile\nwith ZipFile('/tmp/engine.zip') as bundle: bundle.extractall('/home/pyodide/site')");

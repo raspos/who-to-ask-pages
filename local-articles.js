@@ -1,5 +1,6 @@
 // Public metadata is fetched without query text. Personal imports stay in a separate database.
 import {latestRelease, fetchIndex} from './pages-release.js?v=0651d236f215';
+import {articleQuery, fold} from './article-query.js?v=3cdba3290ec1';
 
 const publicIndex = {"path": "./titles-3fa7c8800a1ec588.idx", "hash": "3fa7c8800a1ec588535c863ed7becd5166d61bf10cd6cf7212ed124f703d54ec", "count": 263916, "first": "2023-12-13", "last": "2026-12-13"};
 const release = publicIndex;
@@ -102,30 +103,27 @@ function replaceIndex(db, data) {
   });
 }
 
-function words(query) {
-  const ignore = /^(전문가|취재원|관련|기사|대해|찾아줘|찾아주세요|알려줘|알려주세요|설명할|있는|현업|실무자|누구|누구야|중앙일보|최근|간|에서|대한|어떤|싶어|말한|설명해|설명해줄)$/;
-  const tokens = String(query).slice(0, 512).normalize("NFKC").toLowerCase().match(/[a-z0-9가-힣]{2,}/g) || [];
-  return [...new Set(tokens.map(x => x.replace(/^(.{2,}?)(?:에서|으로|에게|에|을|를|은|는|의|이|가|과|와)$/, "$1"))
-    .filter(x => !ignore.test(x)))].slice(0, 12);
-}
-
-function readIndex(db, query, limit, additions = []) {
+function readIndex(db, query, limit, extra) {
   return new Promise((resolve, reject) => {
     const store = db.transaction("titles").objectStore("titles");
     const status = store.get(0);
     status.onerror = () => reject(status.error);
     status.onsuccess = () => {
       if (query === undefined) return resolve(status.result || null);
-      const terms = words(query), best = [];
-      if (!status.result || !terms.length) return resolve([]);
+      if (!status.result) return resolve([]);
+      const latest = extra?.meta.last > status.result.last ? extra.meta.last : status.result.last;
+      const {range, titleTerms:terms, exclude, soft} = articleQuery(query,latest);
+      const best = [];
+      if (!terms.length) return resolve([]);
       function consider(chunk) {
         for (const line of chunk.split("\n")) {
-          const title = line.slice(0, line.indexOf("\t"));
-          const text = title.normalize("NFKC").toLowerCase();
+          const cut = line.indexOf("\t"), date = line.slice(cut+1,cut+11);
+          if (date < range.first || date > range.last) continue;
+          const title = line.slice(0,cut), text = fold(title);
+          if (!terms.every(t=>t.has(text)) || exclude.some(t=>t.has(text))) continue;
           let score = 0;
-          for (const term of terms) if (text.includes(term)) score += 1;
-          if (!score) continue;
-          const [, date, id] = line.split("\t");
+          for (const term of soft) if (term.has(text)) score++;
+          const id = line.slice(cut+12);
           const end = best[limit - 1];
           if (end && (score < end.score || (score === end.score && date <= end.date))) continue;
           best.push({title,date,url:base + id,score});
@@ -133,7 +131,7 @@ function readIndex(db, query, limit, additions = []) {
           if (best.length > limit) best.pop();
         }
       }
-      for (const chunk of additions) consider(chunk);
+      for (const chunk of extra?.chunks || []) consider(chunk);
       const cursor = store.openCursor(IDBKeyRange.lowerBound(1));
       cursor.onerror = () => reject(cursor.error);
       cursor.onsuccess = () => {
@@ -194,7 +192,7 @@ async function searchTitles(local, query, limit) {
     if (!loading) loading = loadPublic(db).finally(()=>{ loading = undefined; });
     if (!updating) updating = loadSupplement().catch(() => supplement).finally(() => { updating = undefined; });
     const [meta, extra] = await Promise.all([loading,updating]);
-    return {rows:await readIndex(db, query, limit, extra?.chunks), custom:false,
+    return {rows:await readIndex(db, query, limit, extra), custom:false,
             count:meta.count + (extra?.meta.count || 0)};
   } finally {
     db.close();
@@ -223,7 +221,7 @@ const requests = new Map();
 function request(message, progress) {
   return new Promise((resolve, reject) => {
     if (!worker) {
-      worker = new Worker(new URL("./local-articles.js?v=0651d236f215", import.meta.url), {type:"module"});
+      worker = new Worker(new URL("./local-articles.js?v=3cdba3290ec1", import.meta.url), {type:"module"});
       worker.onmessage = ({data:{id, count, result, error}}) => {
         const task = requests.get(id);
         if (count) return task.progress?.(count);

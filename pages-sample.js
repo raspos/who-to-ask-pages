@@ -1,8 +1,8 @@
-import {loadSample, searchSample} from './pages-sample-data.js?v=0651d236f215';
+import {loadSample, searchSample} from './pages-sample-data.js?v=3cdba3290ec1';
 
 const count = n => Number.isFinite(n) ? n.toLocaleString('ko-KR', {maximumFractionDigits:2}) : '—';
 const percent = n => Number.isFinite(n) ? count(n) + '%' : '—';
-const periods = [[0,'전체 기간'],[7,'최근 7일'],[30,'최근 30일'],[90,'최근 90일'],[365,'최근 1년']];
+const periods = [[0,'질문 기준'],[-1,'전체 기간'],[7,'최근 7일'],[30,'최근 30일'],[90,'최근 90일'],[365,'최근 1년']];
 
 export async function mountSample(root, {esc, external, query='', radar=false, inline=false, days=0, openSample, openProfile, linkedProfile}) {
   const term = String(query || '').trim();
@@ -26,7 +26,7 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
   const title = radar ? '중앙일보 인용 분석' : '중앙일보 기사 속 전문가 후보';
   const mode = radar ? '취재원 후보 보기' : '인용 분석 보기';
   const switchButton = `<button class="btn small" type="button" data-sample="switch">${mode}</button>`;
-  const pageSize = inline ? 2 : radar ? 4 : 10;
+  const pageSize = inline ? Math.min(result.requested||2,10) : radar ? 4 : 10;
   // A name can occur under multiple affiliations or roles. Keep the exact displayed group.
   const cards = [];
   let shown = 0;
@@ -35,7 +35,7 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
     return `<form class="radar-filter"><div class="radar-fields">
       <label>주제·이름·소속<input type="search" name="term" maxlength="180" placeholder="금리" value="${esc(term)}"></label>
       <label>기사 발행 기간<select name="span">${periods.map(([n,label]) =>
-        `<option value="${n}"${n === span ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+        `<option value="${n}"${n === span ? ' selected' : ''}>${n===0?(result.period?esc(result.period)+' · 질문에서':'자동 · 질문 기준'):label}</option>`).join('')}</select></label>
       <button type="submit" class="btn dark">조회</button>${switchButton}
     </div></form>`;
   }
@@ -73,7 +73,7 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
   }
 
   function card(group, compact=false) {
-    const [latest, ...others] = group.items;
+    const latest = group.best, others = group.items.filter(item=>item!==latest);
     const index = cards.push(group)-1;
     const profileButton = `type="button" data-sample="profile" data-card="${index}" aria-haspopup="dialog"`;
     return `<article class="expert-row">
@@ -103,6 +103,7 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
 
   function scope() {
     const {asOf, first, last, ok, total} = result;
+    if(first>last)return '';
     return `<p class="field-help">${esc(first)} ~ ${esc(last)} · 공개 제목 중 본문 확보 ${count(ok)} / ${count(total)}건
       (${percent(total ? 100 * ok / total : null)})${ok < total || !total ? ' · 불완전한 표본' : ''} · 자료 기준 ${esc(asOf)}</p>
       <details class="source-status"><summary>집계 기준과 수집 시점</summary>
@@ -111,7 +112,14 @@ export async function mountSample(root, {esc, external, query='', radar=false, i
       </details>`;
   }
 
+  const clues = [...result.labels];
+  if(result.period)clues.push(result.period+(inline && result.first<=result.last?' ('+result.first+' ~ '+result.last+')':''));
+  if(result.byCount)clues.push('인용 기사 많은 순');
+  if(result.partial)clues.push('일부 주제 일치 '+result.partial);
+  if(result.first>result.last)clues.push('색인 범위 밖의 기간');
   section.innerHTML = `<h2>${title}</h2>${inline ? '' : filters()}
+    ${clues.length?`<p class="meta-line" data-search-clues>검색 조건 · ${clues.map(esc).join(" · ")}</p>`:''}
+    ${result.empty?'<p class="field-help">주제나 인물, 소속을 함께 입력해 주세요.</p>':''}
     <p class="meta-line" role="status">기사 ${count(articles)}건 · 후보 프로필 ${count(people)}개 · 발언 후보 ${count(quotes)}건</p>
     <p class="field-help">자동 추출 · 확인 필요 · 기사 원문에서 발언자와 소속을 확인하세요.</p>
     ${inline ? '' : scope()}${radar ? analysis() : ''}

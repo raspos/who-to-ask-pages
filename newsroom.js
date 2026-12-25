@@ -1,4 +1,4 @@
-import { pagesMode } from './transport.js?v=e64eb99660e0';
+import { pagesMode } from './transport.js?v=3cdba3290ec1';
 
 // Keep only public topic choices and opaque event hashes for this open app.
 const seen=new Map();
